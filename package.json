@@ -1,6 +1,6 @@
 {
 	"name": "periodic-links",
-	"version": "0.1.10",
+	"version": "0.1.11",
 	"description": "Automatically link between periodic notes with natural language.",
 	"main": "main.js",
 	"type": "module",
@@ -10,6 +10,7 @@
 		"build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs build",
 		"lint": "node scripts/lint-wrapper.mjs",
 		"lint:fix": "node scripts/lint-wrapper.mjs --fix",
+		"test:nlp": "node scripts/test-weekday-phrases.mjs",
 		"version": "node version-bump.mjs && git add manifest.json versions.json",
 		"upgrade": "node scripts/upgrade.mjs"
 	},

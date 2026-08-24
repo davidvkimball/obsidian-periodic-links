@@ -11,7 +11,7 @@ Automatically link between periodic notes with natural language.
 - **Smart Detection**: Only works in periodic notes themselves, intelligently detecting note types based on filename format
 - **Immediate Note Creation**: Creates notes with proper templates and folder structure applied
 - **Written Number Support**: Supports phrases like "in two weeks", "three months ago"
-- **Weekday-Specific Phrases**: "next Thursday", "2 Sundays from now", "last Tuesday"
+- **Weekday-Specific Phrases**: "this Thursday", "on Tuesday", "next Thursday", "2 Sundays from now"
 - **Compatible with Core Plugins**: Works with Obsidian's core Daily Notes plugin and the Periodic Notes community plugin
 - **Format Agnostic**: Adapts to your configured date formats for daily, weekly, monthly, quarterly, and yearly notes
 
@@ -55,6 +55,7 @@ Choose how links to non-existing notes are handled:
 - **Enable natural language**: Master toggle for all phrase recognition
 - **Enable written numbers**: Support phrases like "in two weeks"
 - **Enable extended phrases**: Support relative phrases like "3 days ago"
+- **Enable bare weekdays**: Link bare names like "Thursday" (off by default)
 
 ### Work Scope
 Control where natural language parsing works:
@@ -88,10 +89,12 @@ When enabled, requires notes to match both format AND folder location for strict
 - `in eighteen years`, `twenty quarters ago`
 
 ### Weekday-Specific
+- `this Thursday`, `on Tuesday` → Upcoming occurrence (today if it matches; never a past day)
 - `next Thursday`, `last Tuesday` → Next/previous occurrence of weekday
 - `2 Sundays from now`, `three Mondays ago` → Nth occurrence of weekday
 - `in 2 Fridays`, `in three Mondays` → Nth occurrence of weekday (future only)
-- All weekday patterns support both singular (`Friday`) and plural (`Fridays`) forms
+- Bare `Thursday` → Same as `this Thursday` when **Enable bare weekdays** is on
+- All weekday patterns support both singular (`Friday`) and plural (`Fridays`) forms where applicable
 
 ### Context-Aware
 The plugin detects your current note type and creates appropriate links within the same periodic hierarchy:

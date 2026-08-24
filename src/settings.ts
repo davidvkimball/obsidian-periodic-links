@@ -8,6 +8,7 @@ export interface PeriodicLinksSettings {
 	enablePrintedDates: boolean;
 	enableWrittenNumbers: boolean;
 	enableExtendedPhrases: boolean;
+	enableBareWeekdays: boolean;
 	workScope: 'current-type' | 'all-periodic' | 'everywhere';
 	strictFolderCheck: boolean;
 	excludedFolders: string[];
@@ -19,6 +20,7 @@ export const DEFAULT_SETTINGS: PeriodicLinksSettings = {
 	enableNaturalLanguage: true,
 	enableWrittenNumbers: true,
 	enableExtendedPhrases: true,
+	enableBareWeekdays: false,
 	workScope: 'current-type',
 	strictFolderCheck: false,
 	excludedFolders: []
@@ -100,6 +102,11 @@ export class PeriodicLinksSettingTab extends PluginSettingTab {
 						name: 'Enable extended phrases',
 						desc: 'Enable extended phrases (previous quarter, in 2 weeks, 3 years ago, etc.)',
 						control: { type: 'toggle' as const, key: 'enableExtendedPhrases' },
+					},
+					{
+						name: 'Enable bare weekdays',
+						desc: 'Enable linking bare weekday names like thursday to the upcoming occurrence (off by default)',
+						control: { type: 'toggle' as const, key: 'enableBareWeekdays' },
 					},
 				],
 			},
@@ -246,6 +253,18 @@ export class PeriodicLinksSettingTab extends PluginSettingTab {
 					.setValue(this.plugin.settings.enableExtendedPhrases)
 					.onChange(async value => {
 						this.plugin.settings.enableExtendedPhrases = value;
+						await this.plugin.saveSettings();
+					}));
+		});
+
+		nlpGroup.addSetting(setting => {
+			setting
+				.setName('Enable bare weekdays')
+				.setDesc('Enable linking bare weekday names like thursday to the upcoming occurrence (off by default)')
+				.addToggle(toggle => toggle
+					.setValue(this.plugin.settings.enableBareWeekdays)
+					.onChange(async value => {
+						this.plugin.settings.enableBareWeekdays = value;
 						await this.plugin.saveSettings();
 					}));
 		});

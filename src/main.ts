@@ -130,7 +130,7 @@ export default class PeriodicLinksPlugin extends Plugin {
 		const parsedPhrase = phrase.toLowerCase();
 		const workEverywhere = this.settings.workScope === 'everywhere';
 		const workAcrossAllPeriodicNotes = this.settings.workScope === 'all-periodic';
-		const linkTarget = this.parser.parsePhrase(parsedPhrase, currentType, view.file, this.settings.enableWrittenNumbers, workAcrossAllPeriodicNotes, workEverywhere, this.settings.enablePrintedDates);
+		const linkTarget = this.parser.parsePhrase(parsedPhrase, currentType, view.file, this.settings.enableWrittenNumbers, workAcrossAllPeriodicNotes, workEverywhere, this.settings.enablePrintedDates, this.settings.enableBareWeekdays);
 		if (!linkTarget) return;
 
 		// Create the link
@@ -191,7 +191,7 @@ export default class PeriodicLinksPlugin extends Plugin {
 
 		const workEverywhere = this.settings.workScope === 'everywhere';
 		const workAcrossAllPeriodicNotes = this.settings.workScope === 'all-periodic';
-		const linkTarget = this.parser.parsePhrase(phrase, currentType, view.file, this.settings.enableWrittenNumbers, workAcrossAllPeriodicNotes, workEverywhere, this.settings.enablePrintedDates);
+		const linkTarget = this.parser.parsePhrase(phrase, currentType, view.file, this.settings.enableWrittenNumbers, workAcrossAllPeriodicNotes, workEverywhere, this.settings.enablePrintedDates, this.settings.enableBareWeekdays);
 
 		if (linkTarget) {
 			const linkText = await this.linkCreator.createLink(linkTarget, phrase);
@@ -217,7 +217,11 @@ export default class PeriodicLinksPlugin extends Plugin {
 					'yesterday', 'tomorrow', 'last week', 'next week', 'this week',
 					'last month', 'next month', 'this month',
 					'last quarter', 'previous quarter', 'next quarter', 'this quarter',
-					'last year', 'previous year', 'next year', 'this year'
+					'last year', 'previous year', 'next year', 'this year',
+					'this sunday', 'this monday', 'this tuesday', 'this wednesday',
+					'this thursday', 'this friday', 'this saturday',
+					'on sunday', 'on monday', 'on tuesday', 'on wednesday',
+					'on thursday', 'on friday', 'on saturday'
 				];
 
 				for (const p of staticPhrases) {
@@ -226,6 +230,16 @@ export default class PeriodicLinksPlugin extends Plugin {
 					if (match && match.index !== undefined) {
 						if (cursor.ch >= match.index && cursor.ch <= match.index + match[0].length) {
 							return { phrase: match[0], start: match.index, end: match.index + match[0].length };
+						}
+					}
+				}
+
+				if (this.settings.enableBareWeekdays) {
+					const bareWeekday = /\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/i;
+					const bareMatch = line.match(bareWeekday);
+					if (bareMatch && bareMatch.index !== undefined && !this.hasWeekdayDecoratorPrefix(line, bareMatch.index)) {
+						if (cursor.ch >= bareMatch.index && cursor.ch <= bareMatch.index + bareMatch[0].length) {
+							return { phrase: bareMatch[0], start: bareMatch.index, end: bareMatch.index + bareMatch[0].length };
 						}
 					}
 				}
@@ -251,7 +265,9 @@ export default class PeriodicLinksPlugin extends Plugin {
 			'last quarter', 'previous quarter', 'next quarter', 'this quarter',
 			'last year', 'previous year', 'next year', 'this year',
 			'this sunday', 'this monday', 'this tuesday', 'this wednesday',
-			'this thursday', 'this friday', 'this saturday'
+			'this thursday', 'this friday', 'this saturday',
+			'on sunday', 'on monday', 'on tuesday', 'on wednesday',
+			'on thursday', 'on friday', 'on saturday'
 		];
 
 		if (this.settings.enableNaturalLanguage) {
@@ -314,6 +330,24 @@ export default class PeriodicLinksPlugin extends Plugin {
 						const end = start + match[0].length;
 						const matchedText = fullMatch.replace(/[\s.,;:!?"']+$/, '');
 						return { phrase: matchedText, trailing, start, end };
+					}
+				}
+			}
+
+			// Bare weekdays (opt-in) — after decorated weekday patterns so "next Monday" wins
+			if (this.settings.enableBareWeekdays) {
+				const barePattern = /\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)([\s.,;:!?"']+)$/i;
+				const bareMatch = beforeCursor.match(barePattern);
+				if (bareMatch && bareMatch.index !== undefined && !this.hasWeekdayDecoratorPrefix(beforeCursor, bareMatch.index)) {
+					if (!(this.isInLink(beforeCursor) || this.isInCode(beforeCursor) || this.isInHtml(beforeCursor))) {
+						const start = bareMatch.index;
+						const prefix = beforeCursor.substring(0, start).trim();
+						if (!(prefix.endsWith('[[') || prefix.endsWith('|'))) {
+							const end = start + bareMatch[0].length;
+							const trailing = bareMatch[2] || '';
+							const matchedText = bareMatch[0].replace(/[\s.,;:!?"']+$/, '');
+							return { phrase: matchedText, trailing, start, end };
+						}
 					}
 				}
 			}
@@ -381,6 +415,16 @@ export default class PeriodicLinksPlugin extends Plugin {
 		return ticks % 2 !== 0;
 	}
 
+	/** True when a weekday match is preceded by next/last/this/on/a number (avoid stealing decorated phrases). */
+	private hasWeekdayDecoratorPrefix(text: string, matchStart: number): boolean {
+		const before = text.substring(0, matchStart);
+		return /(?:next|last|this|on|\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\s+$/i.test(before);
+	}
+
+	private isBareWeekdayPhrase(phrase: string): boolean {
+		return /^(sunday|monday|tuesday|wednesday|thursday|friday|saturday)$/i.test(phrase.trim());
+	}
+
 	public async convertAllPhrasesInFile(file: TFile): Promise<number> {
 		let changesCount = 0;
 		const workEverywhere = this.settings.workScope === 'everywhere';
@@ -426,7 +470,9 @@ export default class PeriodicLinksPlugin extends Plugin {
 			'last quarter', 'previous quarter', 'next quarter', 'this quarter',
 			'last year', 'previous year', 'next year', 'this year',
 			'this sunday', 'this monday', 'this tuesday', 'this wednesday',
-			'this thursday', 'this friday', 'this saturday'
+			'this thursday', 'this friday', 'this saturday',
+			'on sunday', 'on monday', 'on tuesday', 'on wednesday',
+			'on thursday', 'on friday', 'on saturday'
 		];
 
 		const numberPattern = this.settings.enableWrittenNumbers
@@ -434,6 +480,7 @@ export default class PeriodicLinksPlugin extends Plugin {
 			: '(\\d+)';
 		const unitPattern = '(days?|weeks?|months?|quarters?|years?)';
 		const weekdayPattern = '(sundays|mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sunday|monday|tuesday|wednesday|thursday|friday|saturday)';
+		const bareWeekdayPattern = 'sunday|monday|tuesday|wednesday|thursday|friday|saturday';
 
 		const dynamicPatterns = [
 			`(?:next|last)\\s+${weekdayPattern}`,
@@ -451,7 +498,12 @@ export default class PeriodicLinksPlugin extends Plugin {
 			'\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{2,4}'
 		];
 
-		const allPatterns = [...staticPhrases, ...dynamicPatterns, ...explicitDatePatterns];
+		const allPatterns = [
+			...staticPhrases,
+			...dynamicPatterns,
+			...(this.settings.enableBareWeekdays ? [bareWeekdayPattern] : []),
+			...explicitDatePatterns
+		];
 		const combinedRegex = new RegExp(`\\b(${allPatterns.join('|')})\\b`, 'gi');
 
 		// We use a map to store replacements to avoid multiple async calls for the same phrase
@@ -461,8 +513,11 @@ export default class PeriodicLinksPlugin extends Plugin {
 		for (const match of matches) {
 			const phrase = match[0];
 			if (replacements.has(phrase)) continue;
+			if (this.isBareWeekdayPhrase(phrase) && match.index !== undefined && this.hasWeekdayDecoratorPrefix(processedData, match.index)) {
+				continue;
+			}
 
-			const linkTarget = this.parser.parsePhrase(phrase, currentType, file, this.settings.enableWrittenNumbers, workAcrossAllPeriodicNotes, workEverywhere, this.settings.enablePrintedDates);
+			const linkTarget = this.parser.parsePhrase(phrase, currentType, file, this.settings.enableWrittenNumbers, workAcrossAllPeriodicNotes, workEverywhere, this.settings.enablePrintedDates, this.settings.enableBareWeekdays);
 			if (linkTarget) {
 				const linkText = await this.linkCreator.createLink(linkTarget, phrase);
 				if (linkText) {

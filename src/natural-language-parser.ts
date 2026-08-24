@@ -33,6 +33,8 @@ export class NaturalLanguageParser {
 
 	private agoPattern: RegExp;
 	private nextLastWeekdayPattern: RegExp;
+	private thisOnWeekdayPattern: RegExp;
+	private bareWeekdayPattern: RegExp;
 	private numberWeekdayPattern: RegExp;
 	private inWeekdayPattern: RegExp;
 	private inPattern: RegExp;
@@ -42,9 +44,12 @@ export class NaturalLanguageParser {
 		const numberPattern = '(\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)';
 		const unitPattern = '(days?|weeks?|months?|quarters?|years?)';
 		const weekdayPattern = '(sundays|mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sunday|monday|tuesday|wednesday|thursday|friday|saturday)';
+		const singularWeekdayPattern = '(sunday|monday|tuesday|wednesday|thursday|friday|saturday)';
 
 		this.agoPattern = new RegExp(`${numberPattern}\\s+${unitPattern}\\s+ago`, 'i');
 		this.nextLastWeekdayPattern = new RegExp(`(next|last)\\s+${weekdayPattern}`, 'i');
+		this.thisOnWeekdayPattern = new RegExp(`(this|on)\\s+${singularWeekdayPattern}`, 'i');
+		this.bareWeekdayPattern = new RegExp(`^${singularWeekdayPattern}$`, 'i');
 		this.numberWeekdayPattern = new RegExp(`${numberPattern}\\s+${weekdayPattern}\\s+(from\\s+now|ago)`, 'i');
 		this.inWeekdayPattern = new RegExp(`in\\s+${numberPattern}\\s+${weekdayPattern}`, 'i');
 		this.inPattern = new RegExp(`in\\s+${numberPattern}\\s+${unitPattern}`, 'i');
@@ -74,7 +79,7 @@ export class NaturalLanguageParser {
 		}
 	}
 
-	parsePhrase(phrase: string, currentType: PeriodicNoteType | null, currentFile: TFile, enableWrittenNumbers: boolean = true, workAcrossAllPeriodicNotes: boolean = false, workEverywhere: boolean = false, enablePrintedDates: boolean = true): LinkTarget | null {
+	parsePhrase(phrase: string, currentType: PeriodicNoteType | null, currentFile: TFile, enableWrittenNumbers: boolean = true, workAcrossAllPeriodicNotes: boolean = false, workEverywhere: boolean = false, enablePrintedDates: boolean = true, enableBareWeekdays: boolean = false): LinkTarget | null {
 		const now = moment();
 
 		// Handle current file's date as reference point
@@ -186,26 +191,18 @@ export class NaturalLanguageParser {
 					return { type: 'yearly', date: referenceDate.clone() };
 				}
 				break;
+		}
 
-			case 'this sunday':
-			case 'this monday':
-			case 'this tuesday':
-			case 'this wednesday':
-			case 'this thursday':
-			case 'this friday':
-			case 'this saturday': {
-				const weekdayPart = phrase.split(' ')[1];
-				if (weekdayPart) {
-					const thisWeekday = this.weekdays[weekdayPart];
-					if (thisWeekday !== undefined) {
-						const date = this.calculateWeekdayDate(thisWeekday, 1, true, referenceDate);
-						const type = this.unitToType('days', currentType, workAcrossAllPeriodicNotes);
-						if (type) {
-							return { type, date };
-						}
-					}
+		// this/on [weekday] — upcoming occurrence (today allowed, never past)
+		const thisOnMatch = lowerPhrase.match(this.thisOnWeekdayPattern);
+		if (thisOnMatch && thisOnMatch[2] && thisOnMatch[0] === lowerPhrase) {
+			const weekday = this.weekdays[thisOnMatch[2]];
+			if (weekday !== undefined) {
+				const date = this.calculateUpcomingWeekday(weekday, referenceDate);
+				const type = this.unitToType('days', currentType, workAcrossAllPeriodicNotes);
+				if (type) {
+					return { type, date };
 				}
-				break;
 			}
 		}
 
@@ -306,6 +303,21 @@ export class NaturalLanguageParser {
 				const type = this.unitToType(unit, currentType, workAcrossAllPeriodicNotes);
 				if (type) {
 					return { type, date: now.clone().add(count, unit) };
+				}
+			}
+		}
+
+		// Bare weekday (optional) — same upcoming semantics as this/on
+		if (enableBareWeekdays) {
+			const bareMatch = lowerPhrase.match(this.bareWeekdayPattern);
+			if (bareMatch && bareMatch[1]) {
+				const weekday = this.weekdays[bareMatch[1]];
+				if (weekday !== undefined) {
+					const date = this.calculateUpcomingWeekday(weekday, referenceDate);
+					const type = this.unitToType('days', currentType, workAcrossAllPeriodicNotes);
+					if (type) {
+						return { type, date };
+					}
 				}
 			}
 		}
@@ -455,6 +467,15 @@ export class NaturalLanguageParser {
 			daysToAdd -= (count - 1) * 7;
 		}
 
+		return referenceDate.clone().add(daysToAdd, 'days');
+	}
+
+	/** Upcoming weekday: today allowed, never a past day in the current week. */
+	private calculateUpcomingWeekday(weekday: number, referenceDate: Moment = moment()): Moment {
+		const currentDay = referenceDate.day();
+		const daysToAdd = weekday >= currentDay
+			? weekday - currentDay
+			: 7 - (currentDay - weekday);
 		return referenceDate.clone().add(daysToAdd, 'days');
 	}
 }
